@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MCP server monitor</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--mute:#666;--line:#e4e4e2;--python:#257de0;--java:#f47230;--rust:#00b894}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--mute:#9c9c9c;--line:#333;--python:#338ced;--java:#e76624;--rust:#00a888}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+button{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.big{display:flex;gap:24px}.big b{display:block;font-size:26px}.mute,small{color:var(--mute)}
+.legend span{margin-right:16px}svg{width:100%;display:block;touch-action:none}
+svg text{fill:var(--mute);font-size:11px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+#warn{display:none}
+.times{white-space:pre-line;font-variant-numeric:tabular-nums;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stats b{display:block;font-size:20px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>MCP server monitor</h1><small id="status">Connecting…</small></div>
+  <div><button id="run" disabled>Run load test</button> <button id="csv" disabled>Export CSV</button></div>
+</header>
+<div class="card" id="warn">The collector isn't reachable. Run <code>pip install psutil</code>, then <code>python collector.py</code>. Values shown below, if any, are old.</div>
+<div class="tiles" id="tiles"></div>
+<p class="legend" id="legend"></p>
+<div class="card"><h2>CPU % <small>(100% = one core)</small></h2><svg id="cpu" height="220"></svg></div>
+<div class="card"><h2>Memory, MB <small>(resident set size)</small></h2><svg id="mem" height="220"></svg></div>
+<div class="card"><h2><i class="dot" style="background:var(--java)"></i>Java JVM details <small>(Spring Boot Actuator, every 5 s)</small></h2><div class="stats" id="jvm"></div></div>
+<div class="card"><h2>Load test comparison</h2><small id="note"></small><div class="scroll"><table id="table"></table></div></div>
+</main>
+<div id="tip"></div>
+<script>
+const API = "http://127.0.0.1:9000";
+const APPS = [["python","Python",8000],["java","Java Spring Boot",8080],["rust","Rust",8081]];
+const $ = id => document.getElementById(id);
+const fmt = (v,d=1) => v == null ? "–" : v.toFixed(d);
+let data = null;
+const esc = s => s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+$("legend").innerHTML = APPS.map(([k,n]) => `<span><i class="dot" style="background:var(--${k})"></i>${n}</span>`).join("");
+
+function tiles(){
+  const last = data.history.at(-1) || {};
+  $("tiles").innerHTML = APPS.map(([k,n,port]) => {
+    const s = last[k];
+    const out = s && data.times?.[k];
+    return `<div class="card"><h2><i class="dot" style="background:var(--${k})"></i>${n}</h2>
+    <div class="big"><div><b>${s ? fmt(s.cpu)+"%" : "–"}</b><span class="mute">CPU</span></div>
+    <div><b>${s ? fmt(s.mem) : "–"}</b><span class="mute">MB memory</span></div></div>
+    <small>${s ? `● Running · PID ${s.pid} · ${s.threads} threads · up ${Math.floor(s.uptime/60)} min` : `○ Nothing found on port ${port}`}</small>
+    ${out ? `<div class="times">${esc(out)}</div>` : ""}</div>`;
+  }).join("");
+}
+
+function chart(id, field){
+  const svg = $(id), W = svg.clientWidth, H = 220, L = 44, R = 8, T = 8, B = 22;
+  const h = data.history, now = h.length ? h.at(-1).t : 0;
+  const peak = Math.max(1, ...h.flatMap(r => APPS.map(([k]) => r[k] ? r[k][field] : 0)));
+  const step = [1,2,5,10,20,25,50,100,200,250,500,1000,2000].find(s => s*4 >= peak) || Math.ceil(peak/4);
+  const x = t => L + (W-L-R) * (1 - (now-t)/300), y = v => T + (H-T-B) * (1 - v/(step*4));
+  let out = "";
+  for(let i=0;i<=4;i++) out += `<line x1="${L}" x2="${W-R}" y1="${y(i*step)}" y2="${y(i*step)}" stroke="var(--line)"/><text x="${L-6}" y="${y(i*step)+4}" text-anchor="end">${i*step}</text>`;
+  out += `<text x="${L}" y="${H-6}">5 min ago</text><text x="${W-R}" y="${H-6}" text-anchor="end">now</text>`;
+  for(const [k] of APPS){
+    let d = "", pen = false;
+    for(const r of h){
+      if(!r[k]){pen = false; continue}
+      d += `${pen?"L":"M"}${x(r.t).toFixed(1)},${y(r[k][field]).toFixed(1)}`; pen = true;
+    }
+    out += `<path d="${d}" fill="none" stroke="var(--${k})" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  svg.innerHTML = out + `<line class="cross" y1="${T}" y2="${H-B}" stroke="var(--mute)" visibility="hidden"/>`;
+  svg.onpointermove = e => {
+    if(!h.length) return;
+    const t = now - 300 * (1 - (e.clientX - svg.getBoundingClientRect().left - L)/(W-L-R));
+    const r = h.reduce((a,b) => Math.abs(b.t-t) < Math.abs(a.t-t) ? b : a);
+    const c = svg.querySelector(".cross");
+    c.setAttribute("x1",x(r.t)); c.setAttribute("x2",x(r.t)); c.setAttribute("visibility","visible");
+    const tip = $("tip");
+    tip.innerHTML = new Date(r.t*1000).toLocaleTimeString() + APPS.map(([k,n]) => `<div><i class="dot" style="background:var(--${k})"></i>${n}: <b>${r[k] ? fmt(r[k][field]) : "–"}</b></div>`).join("");
+    tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX+12, innerWidth-190)+"px"; tip.style.top = e.clientY+12+"px";
+  };
+  svg.onpointerleave = () => { $("tip").style.display = "none"; svg.querySelector(".cross").setAttribute("visibility","hidden") };
+}
+
+function table(){
+  const rows = [["Requests succeeded","ok",0],["Errors","errors",0],["Requests/sec","rps",1],["Latency p50, ms","p50",2],["Latency p95, ms","p95",2],["Average CPU %","cpu",1],["Peak memory, MB","mem",1]];
+  $("table").innerHTML = `<tr><th>Metric</th>${APPS.map(a=>`<th>${a[1]}</th>`).join("")}</tr>` +
+    rows.map(([label,f,d]) => `<tr><td>${label}</td>${APPS.map(([k]) => `<td>${fmt(data.results[k]?.[f], d)}</td>`).join("")}</tr>`).join("");
+  $("note").textContent = `Sends ${data.rate} tool calls per second to each running app, one app at a time, ${data.seconds} seconds each.`;
+}
+
+function jvm(){
+  const a = data.actuator || {};
+  if(a.cpu == null){ $("jvm").innerHTML = '<span class="mute">No Actuator data. Start the Java app with Actuator on port 8090.</span>'; return }
+  const mb = v => v == null || v < 0 ? "–" : (v/2**20).toFixed(1)+" MB";
+  const items = [["Process CPU",fmt(a.cpu)+"%"],["Heap used",mb(a.heap_used)],["Heap committed",mb(a.heap_committed)],["Heap max",mb(a.heap_max)],
+    ["Non-heap used",mb(a.nonheap_used)],["Live threads",fmt(a.threads,0)],["GC pauses",fmt(a.gc_count,0)],["Total GC time",a.gc_seconds == null ? "–" : fmt(a.gc_seconds*1000,0)+" ms"],
+    ["MCP requests",fmt(a.requests,0)],["Avg server time",a.avg_ms == null ? "–" : fmt(a.avg_ms,2)+" ms"]];
+  $("jvm").innerHTML = items.map(([n,v]) => `<div><b>${v}</b><span class="mute">${n}</span></div>`).join("");
+}
+
+function draw(){ jvm(); tiles(); chart("cpu","cpu"); chart("mem","mem"); table(); }
+
+async function poll(){
+  try{
+    data = await (await fetch(API+"/metrics", {cache:"no-store", signal:AbortSignal.timeout(3000)})).json();
+    $("warn").style.display = "none";
+    $("status").textContent = data.load.running ? `Load test running${data.load.app ? ": "+data.load.app : ""}…` : `Live · updated ${new Date().toLocaleTimeString()} · ${data.cores} CPU cores`;
+    $("run").disabled = data.load.running; $("csv").disabled = false;
+    draw();
+  }catch(e){
+    $("warn").style.display = "block"; $("status").textContent = "Disconnected"; $("run").disabled = true;
+  }
+  setTimeout(poll, 1000);
+}
+
+$("run").onclick = () => { $("run").disabled = true; fetch(API+"/load", {method:"POST"}).catch(()=>{}) };
+$("csv").onclick = () => {
+  const lines = ["time,app,cpu_percent,memory_mb,threads"];
+  for(const r of data.history) for(const [k] of APPS) if(r[k]) lines.push([new Date(r.t*1000).toISOString(),k,r[k].cpu,r[k].mem.toFixed(2),r[k].threads].join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n")], {type:"text/csv"}));
+  a.download = "mcp-metrics.csv"; a.click();
+};
+poll();
+</script>
+</body>
+</html>

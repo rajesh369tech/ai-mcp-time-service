@@ -1,0 +1,88 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Python MCP (8000)",
+      "type": "shell",
+      "command": "python3 -m venv .venv && .venv/bin/python -m pip install -q -r requirements.txt && .venv/bin/python server.py",
+      "windows": {
+        "command": "python -m venv .venv; .venv/Scripts/python -m pip install -q -r requirements.txt; .venv/Scripts/python server.py"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/python"
+      },
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Java MCP (8080)",
+      "type": "shell",
+      "command": "mvn spring-boot:run",
+      "windows": {
+        "command": "mvn spring-boot:run"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/java"
+      },
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Rust MCP (8081)",
+      "type": "shell",
+      "command": "cargo run --release",
+      "windows": {
+        "command": "cargo run --release"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/rust"
+      },
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Collector (9000)",
+      "type": "shell",
+      "command": "python3 -m venv .venv && .venv/bin/python -m pip install -q psutil && .venv/bin/python collector.py",
+      "windows": {
+        "command": "python -m venv .venv; .venv/Scripts/python -m pip install -q psutil; .venv/Scripts/python collector.py"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/dashboard"
+      },
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "startTime server",
+      "dependsOn": [
+        "Python MCP (8000)",
+        "Java MCP (8080)",
+        "Rust MCP (8081)",
+        "Collector (9000)"
+      ],
+      "dependsOrder": "parallel",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}
