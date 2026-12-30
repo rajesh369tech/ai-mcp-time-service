@@ -21,6 +21,7 @@ dist/
 *.egg-info/
 .installed.cfg
 *.egg
+*/target
 
 # Environment variables & secrets
 .env
@@ -37,13 +38,12 @@ dist/
 Thumbs.db
 
 # Java (Maven)
-java/target
-java/target/*
+java/target/
 
 # Rust (Cargo)
 rust/target/
 collector/target
-*/target
+
 
 # Node.js
 node_modules/
@@ -66,8 +66,6 @@ build/
 # OS files
 .DS_Store
 Thumbs.db
-java/target/classes
 
-java/target/classes/com/example/timemcp/TimeMcpApplication.class
-java/target/classes/com/example/timemcp/TimeTools.class
-java/target/maven-status/maven-compiler-plugin/compile/default-compile/createdFiles.lst
+
+
