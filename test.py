@@ -5,7 +5,7 @@ import sys
 import urllib.error
 import urllib.request
 
-APPS = {"Python": 8000, "Java": 8080, "Rust": 8081}
+APPS = {"Python": 8000, "Java": 8080, "Rust": 8081, "Node.js": 8003}
 STAMP = r"\d{2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}"
 EXPECTED = re.compile(f"Chennai, India: {STAMP}\nNew York, USA: {STAMP}")
 

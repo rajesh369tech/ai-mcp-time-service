@@ -53,14 +53,31 @@
       "problemMatcher": []
     },
     {
-      "label": "Collector (9000)",
+      "label": "Node.js MCP (8003)",
       "type": "shell",
-      "command": "python3 -m venv .venv && .venv/bin/python -m pip install -q psutil && .venv/bin/python collector.py",
+      "command": "npm install && npm start",
       "windows": {
-        "command": "python -m venv .venv; .venv/Scripts/python -m pip install -q psutil; .venv/Scripts/python collector.py"
+        "command": "npm install; npm start"
       },
       "options": {
-        "cwd": "${workspaceFolder}/dashboard"
+        "cwd": "${workspaceFolder}/nodejs"
+      },
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    },    
+    {
+      "label": "Collector (9000)",
+      "type": "shell",
+      "command": "cargo run --release",
+      "windows": {
+        "command": "cargo run --release"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/collector-rs"
       },
       "isBackground": true,
       "presentation": {
@@ -75,6 +92,7 @@
         "Python MCP (8000)",
         "Java MCP (8080)",
         "Rust MCP (8081)",
+        "Node.js MCP (8003)",
         "Collector (9000)"
       ],
       "dependsOrder": "parallel",

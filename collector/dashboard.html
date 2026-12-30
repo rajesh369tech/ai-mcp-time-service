@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MCP server monitor</title>
 <style>
-:root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--mute:#666;--line:#e4e4e2;--python:#257de0;--java:#f47230;--rust:#00b894}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--mute:#9c9c9c;--line:#333;--python:#338ced;--java:#e76624;--rust:#00a888}}
+:root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--mute:#666;--line:#e4e4e2;--python:#257de0;--java:#f47230;--rust:#00b894;--node:#f2a600;--typescript:#ee7fac}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--mute:#9c9c9c;--line:#333;--python:#338ced;--java:#e76624;--rust:#00a888;--node:#d28e05;--typescript:#e24d8b}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
 main{max-width:1000px;margin:auto;padding:20px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
@@ -33,7 +33,7 @@ th:first-child,td:first-child{text-align:left}
   <div><h1>MCP server monitor</h1><small id="status">Connecting…</small></div>
   <div><button id="run" disabled>Run load test</button> <button id="csv" disabled>Export CSV</button></div>
 </header>
-<div class="card" id="warn">The collector isn't reachable. Run <code>pip install psutil</code>, then <code>python collector.py</code>. Values shown below, if any, are old.</div>
+<div class="card" id="warn">The collector isn't reachable. In <code>collector-rs</code>, run <code>cargo run --release</code>. Values shown below, if any, are old.</div>
 <div class="tiles" id="tiles"></div>
 <p class="legend" id="legend"></p>
 <div class="card"><h2>CPU % <small>(100% = one core)</small></h2><svg id="cpu" height="220"></svg></div>
@@ -44,7 +44,7 @@ th:first-child,td:first-child{text-align:left}
 <div id="tip"></div>
 <script>
 const API = "http://127.0.0.1:9000";
-const APPS = [["python","Python",8000],["java","Java Spring Boot",8080],["rust","Rust",8081]];
+const APPS = [["python","Python",8000],["java","Java Spring Boot",8080],["rust","Rust",8081],["node","Node.js (TypeScript)",8003]];
 const $ = id => document.getElementById(id);
 const fmt = (v,d=1) => v == null ? "–" : v.toFixed(d);
 let data = null;
@@ -60,7 +60,7 @@ function tiles(){
     return `<div class="card"><h2><i class="dot" style="background:var(--${k})"></i>${n}</h2>
     <div class="big"><div><b>${s ? fmt(s.cpu)+"%" : "–"}</b><span class="mute">CPU</span></div>
     <div><b>${s ? fmt(s.mem) : "–"}</b><span class="mute">MB memory</span></div></div>
-    <small>${s ? `● Running · PID ${s.pid} · ${s.threads} threads · up ${Math.floor(s.uptime/60)} min` : `○ Nothing found on port ${port}`}</small>
+    <small>${s ? `● Running · PID ${s.pid}${s.threads == null ? "" : ` · ${s.threads} threads`} · up ${Math.floor(s.uptime/60)} min` : `○ Nothing found on port ${port}`}</small>
     ${out ? `<div class="times">${esc(out)}</div>` : ""}</div>`;
   }).join("");
 }

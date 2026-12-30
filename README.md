@@ -1,6 +1,6 @@
-# Time MCP Server: Python, Java Spring Boot and Rust
+# Time MCP Server: Python, Java, Rust, Node.js and TypeScript
 
-One MCP tool, `get_current_datetime`, built three times, plus a dashboard that compares CPU, memory and response time.
+One MCP tool, `get_current_datetime`, built five times, plus a dashboard that compares CPU, memory and response time.
 
 The tool returns two lines, each in `dd MMM yyyy, HH:mm:ss` format:
 
@@ -18,7 +18,7 @@ An AI model has no clock of its own. We want Claude to fetch the current date an
 
 ### 1.2 Goals
 - Expose the current date and time as an MCP tool.
-- Implement the same tool in Python, Java and Rust.
+- Implement the same tool in Python, Java, Rust, JavaScript and TypeScript.
 - Connect a server to Claude as a custom connector.
 - Compare resource use and latency under the same load.
 
@@ -32,7 +32,7 @@ An AI model has no clock of its own. We want Claude to fetch the current date an
 |---|---|
 | Learner or developer | Understand and run a minimal MCP server |
 | Claude user | Ask for the current time and get it in a fixed format |
-| Evaluator | Compare the three implementations |
+| Evaluator | Compare the five implementations |
 
 ### 1.5 Functional requirements
 | ID | Requirement |
@@ -40,7 +40,7 @@ An AI model has no clock of its own. We want Claude to fetch the current date an
 | FR1 | Each server lists a tool named `get_current_datetime` |
 | FR2 | The tool returns two lines, Chennai and New York, each in `dd MMM yyyy, HH:mm:ss` format, 24-hour clock, English month names |
 | FR3 | Timezones are `Asia/Kolkata` and `America/New_York`, with US daylight saving applied automatically |
-| FR4 | The tool takes no arguments and behaves the same in all three apps |
+| FR4 | The tool takes no arguments and behaves the same in all five apps |
 | FR5 | Each server serves Streamable HTTP at `/mcp` |
 | FR6 | Python and Rust also support stdio for Claude Desktop |
 | FR7 | The dashboard shows CPU, memory, threads and uptime for each app |
@@ -66,7 +66,7 @@ An AI model has no clock of its own. We want Claude to fetch the current date an
 | Python server | Tested with an MCP client over HTTP |
 | Rust server | Tested with an MCP client over HTTP |
 | Java server | Not built or tested by the author of this file. You reported the service starting on 8080 (before Actuator was added) |
-| Dashboard | Tested with Python and Rust |
+| Dashboard and Rust collector | Tested with Python and Rust servers, on Linux only |
 | Actuator section | Tested only against a fake Actuator |
 | VS Code `tasks.json` | Checked as valid JSON, not run in VS Code |
 | stdio mode, tunnel, Claude connector | Not tested |
@@ -86,9 +86,10 @@ An AI model has no clock of its own. We want Claude to fetch the current date an
 Claude ── HTTPS ── Cloudflare tunnel ── MCP server (/mcp)
                                         ├─ Python  :8000
                                         ├─ Java    :8080  (Actuator :8090)
-                                        └─ Rust    :8081
+                                        ├─ Rust    :8081
+                                        ├─ Node.js :8003
 
-dashboard.html ── collector.py :9000 ── process CPU/memory + Actuator
+dashboard.html ── collector (Rust) :9000 ── process CPU/memory + Actuator
 ```
 
 Folder layout:
@@ -98,8 +99,9 @@ time-mcp/
 ├── python/      server.py, requirements.txt
 ├── java/        pom.xml, src/
 ├── rust/        Cargo.toml, Cargo.lock, src/main.rs
+├── node/        server.ts, package.json, tsconfig.json
 ├── test.py
-└── dashboard/   dashboard.html, collector.py
+└── collector/   dashboard.html, Cargo.toml, Cargo.lock, src/main.rs
 ```
 
 ---
@@ -108,13 +110,14 @@ time-mcp/
 
 | Tool | Version | Used for |
 |---|---|---|
-| Python | 3.10 or newer | Python server, collector |
+| Python | 3.10 or newer | Python server, `test.py` |
 | Java (JDK) and Maven | Java 21 | Java server |
-| Rust | Recent stable (built with 1.100.1) | Rust server |
+| Rust | Recent stable (built with 1.100.1) | Rust server, collector |
+| Node.js and npm | 22.24 used | Node.js and TypeScript servers |
 | cloudflared | Current | Public HTTPS address |
 | Node.js | Current LTS | MCP Inspector (optional) |
 
-Libraries: `mcp` 2.4.1, Spring Boot 4.1.0 with Spring AI 2.0.2, `rmcp` 3.17.
+Libraries: `@modelcontextprotocol/server` 2.6.0, `tsx` 4.23.18, `typescript` 7.1.2, `mcp` 2.4.1, Spring Boot 4.1.0 with Spring AI 2.0.2, `rmcp` 3.17.
 
 ---
 
@@ -136,7 +139,8 @@ Libraries: `mcp` 2.4.1, Spring Boot 4.1.0 with Spring AI 2.0.2, `rmcp` 3.17.
 | Python MCP (8000) | virtual environment, install, `server.py` | 8000 |
 | Java MCP (8080) | `mvn spring-boot:run` | 8080 |
 | Rust MCP (8081) | `cargo run --release` | 8081 |
-| Collector (9000) | virtual environment, install `psutil`, `collector.py` | 9000 |
+| Node.js MCP (8003) | `npm install`, `npm start` | 8003 |
+| Collector (9000) | `cargo run --release` in `dashboard/collector` | 9000 |
 
 To stop, open the Command Palette and choose **Tasks: Terminate Task > Terminate All Tasks**.
 
@@ -167,12 +171,22 @@ cd rust
 cargo run --release              # http://localhost:8081/mcp
 ```
 
+### Node.js (TypeScript)
+```bash
+cd typescript
+npm install
+npm start                        # http://localhost:8003/mcp, runs server.ts through tsx
+npm run typecheck                # check types
+npm run build                    # compile to dist/
+npm run start:compiled           # run the compiled JavaScript on port 8003
+```
+
 ### Dashboard
 ```bash
-cd dashboard
-pip install psutil
-python collector.py              # then open http://localhost:9000
+cd dashboard/collector-rs
+cargo run --release              # then open http://localhost:9000
 ```
+The collector is written in Rust. Thread counts are shown on Linux only.
 
 ---
 
@@ -246,6 +260,11 @@ cloudflared tunnel --url http://localhost:8081 --http-host-header localhost:8081
 
 The Free plan allows one custom connector.
 
+For Node.js , use port 8003:
+```bash
+cloudflared tunnel --url http://localhost:8003 --http-host-header localhost:8003
+```
+
 ### Claude Desktop (stdio, no tunnel)
 ```json
 {
@@ -304,6 +323,40 @@ One run of the dashboard load test: 100 calls per second for 20 seconds per app,
 
 In this run Rust used about one fifth of the CPU and one eighth of the memory of Python. Latency was close. This is a light load and does not show maximum throughput.
 
+### 8.3 Collector: Python vs Rust
+Same machine, Python and Rust servers running. CPU is for the collector itself.
+
+| Metric | Python collector | Rust collector |
+|---|---|---|
+| Idle CPU (100% = one core) | 0.80% | 0.13% |
+| CPU during load test | 56.3% | 2.8% |
+| Memory after load test (MB) | 89.2 | 5.6 |
+
+The collector also generates the load, so it affects measured latency. With the Rust collector, median latency was 2.38 ms for the Python server and 0.71 ms for the Rust server. Compare results only when they come from the same collector. Table 8.1 used the Python one.
+
+### 8.4 JavaScript vs TypeScript on V8
+TypeScript is turned into JavaScript before V8 runs it, so types add no speed or cost while the code runs.
+Median of 5 runs, 100 calls per second for 10 s after 500 warm-up calls, on a 2-core Linux machine. The load generator was a Python script, not the dashboard.
+
+| Metric | JavaScript (`node`) | TypeScript (`tsx`) | TypeScript (compiled) |
+|---|---|---|---|
+| Startup until port open (ms) | 125 | 283 | 128 |
+| Latency p50 (ms) | 0.88 | 0.86 | 0.82 |
+| CPU (100% = one core) | 9.2 | 9.3 | 8.6 |
+| Memory (MB) | 131.2 | 151.4 | 131.0 |
+
+With `tsx`, startup took longer and memory was higher because it translates the code at load time. The small latency and CPU gaps are probably run-to-run variation.
+
+### 8.5 All apps with the Rust collector
+One dashboard load test, 100 calls per second for 20 s per app, on a 2-core Linux machine. Java was not running.
+
+| Metric | Python | Rust |  TypeScript (tsx) |
+|---|---|---|---|---|
+| Latency p50 (ms) | 1.41 | 0.39 |  0.91 |
+| Latency p95 (ms) | 1.76 | 0.58 |  1.39 |
+| Average CPU % | 14.6 | 3.0 |  11.5 |
+| Peak memory (MB) | 71.7 | 8.6 | 131.5 |
+
 ### Your Java results
 | Metric | Run 1 | Run 2 (warmed up) |
 |---|---|---|
@@ -330,7 +383,7 @@ In this run Rust used about one fifth of the CPU and one eighth of the memory of
 | Browser shows nothing at `/mcp` | Expected. Use curl or MCP Inspector |
 | `421 Invalid Host header` through a tunnel | Add `--http-host-header` (Python, Rust) |
 | Java tool list is empty | Check `@Component`, `@McpTool`, the package and `protocol=STATELESS` |
-| Dashboard says collector not reachable | Run `python collector.py` |
+| Dashboard says collector not reachable | Run `cargo run --release` in `dashboard/collector-rs` |
 | "Nothing found on port" | Start that server and check its port |
 | Actuator values show `–` | Open `http://localhost:8090/actuator/metrics` and check the startup log |
 | Port already in use | Stop the other program using it |
